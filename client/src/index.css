@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+/* Scrollbar selalu ada, supaya halaman tidak bergeser saat pindah menu */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+body {
+  background-color: #f8fafc;
+  color: #1e293b;
+}
