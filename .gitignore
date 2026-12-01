@@ -1,0 +1,19 @@
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build
+dist/
+
+# SQLite database
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Uploaded files
+server/uploads/

@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const db = require('../config/db');
+const pool = require('../config/db');
 
 function signToken(user) {
   return jwt.sign(
@@ -10,39 +10,55 @@ function signToken(user) {
   );
 }
 
-exports.login = (req, res) => {
-  const { username, password } = req.body;
+exports.login = async (req, res) => {
+  try {
+    const { username, password } = req.body;
 
-  const user = db.prepare(
-    'SELECT * FROM users WHERE username = ?'
-  ).get(username);
+    const result = await pool.query(
+      'SELECT * FROM users WHERE username = $1',
+      [username]
+    );
 
-  if (!user || !bcrypt.compareSync(password || '', user.password)) {
-    return res.status(401).json({
-      message: 'Username atau password salah'
-    });
-  }
+    const user = result.rows[0];
 
-  res.json({
-    token: signToken(user),
-    user: {
-      id: user.id,
-      name: user.name,
-      role: user.role
+    if (!user || !bcrypt.compareSync(password || '', user.password)) {
+      return res.status(401).json({
+        message: 'Username atau password salah'
+      });
     }
-  });
+
+    res.json({
+      token: signToken(user),
+      user: {
+        id: user.id,
+        name: user.name,
+        role: user.role
+      }
+    });
+  } catch (err) {
+    console.error('login:', err.message);
+    res.status(500).json({ message: 'Kesalahan server' });
+  }
 };
 
-exports.me = (req, res) => {
-  const user = db.prepare(
-    'SELECT id, name, username, role FROM users WHERE id = ?'
-  ).get(req.user.id);
+exports.me = async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, name, username, role FROM users WHERE id = $1',
+      [req.user.id]
+    );
 
-  if (!user) {
-    return res.status(404).json({
-      message: 'Pengguna tidak ditemukan'
-    });
+    const user = result.rows[0];
+
+    if (!user) {
+      return res.status(404).json({
+        message: 'Pengguna tidak ditemukan'
+      });
+    }
+
+    res.json(user);
+  } catch (err) {
+    console.error('me:', err.message);
+    res.status(500).json({ message: 'Kesalahan server' });
   }
-
-  res.json(user);
 };

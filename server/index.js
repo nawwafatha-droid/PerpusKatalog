@@ -10,7 +10,6 @@ fs.mkdirSync(path.join(__dirname, 'uploads', 'qrcodes'), { recursive: true });
 fs.mkdirSync(path.join(__dirname, 'uploads', 'damages'), { recursive: true });
 
 require('./config/db');
-require('./config/damageSchema');
 
 const app = express();
 
