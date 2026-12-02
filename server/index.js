@@ -22,9 +22,18 @@ app.use(cors({
 
 app.use(express.json());
 
-app.use('/uploads', express.static(
-  path.join(__dirname, 'uploads')
-));
+// CLIENT_URL boleh berisi beberapa alamat, dipisah koma
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+app.use(cors({
+  origin: (origin, cb) => {
+    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    cb(null, false);
+  }
+}));
 
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/books', require('./routes/bookRoutes'));
