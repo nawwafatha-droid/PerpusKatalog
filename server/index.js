@@ -5,9 +5,12 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 
-fs.mkdirSync(path.join(__dirname, 'uploads', 'covers'), { recursive: true });
-fs.mkdirSync(path.join(__dirname, 'uploads', 'qrcodes'), { recursive: true });
-fs.mkdirSync(path.join(__dirname, 'uploads', 'damages'), { recursive: true });
+// Di Vercel filesystem read-only, jadi folder upload hanya dibuat saat jalan lokal
+if (!process.env.VERCEL) {
+  fs.mkdirSync(path.join(__dirname, 'uploads', 'covers'), { recursive: true });
+  fs.mkdirSync(path.join(__dirname, 'uploads', 'qrcodes'), { recursive: true });
+  fs.mkdirSync(path.join(__dirname, 'uploads', 'damages'), { recursive: true });
+}
 
 require('./config/db');
 
@@ -39,8 +42,13 @@ app.use((err, req, res, next) => {
   });
 });
 
-const PORT = process.env.PORT || 5000;
+// Lokal: jalankan server biasa. Di Vercel: app diekspor, tidak perlu listen
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`PerpusKatalog API jalan di http://localhost:${PORT}`);
-});
+  app.listen(PORT, () => {
+    console.log(`PerpusKatalog API jalan di http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
