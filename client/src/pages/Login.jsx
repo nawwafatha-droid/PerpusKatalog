@@ -10,7 +10,9 @@ export default function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  if (user?.role === 'admin') return <Navigate to="/admin" replace />
+  if (user?.role === 'admin' || user?.role === 'petugas') {
+  return <Navigate to="/admin" replace />
+}
 
   const handleSubmit = async (e) => {
     e.preventDefault()
