@@ -1,5 +1,5 @@
-const fs = require('fs');
 const pool = require('../config/db');
+const { uploadBuffer, removeByUrl, makeName } = require('../config/storage');
 
 const LEVELS = ['Rusak Ringan', 'Rusak Sedang', 'Rusak Berat', 'Hilang Total'];
 const SCHEMES = ['Bayar Denda', 'Ganti Buku', 'Perbaikan Mandiri'];
@@ -99,10 +99,7 @@ exports.detail = async (req, res) => {
 // POST /api/damages
 exports.create = async (req, res) => {
   const b = req.body;
-  const fail = (status, message) => {
-    if (req.file) fs.unlink(req.file.path, () => {});
-    return res.status(status).json({ message });
-  };
+  const fail = (status, message) => res.status(status).json({ message });
 
   const bookId = Number(b.book_id);
   const trxId = b.transaction_id ? Number(b.transaction_id) : null;
@@ -111,7 +108,6 @@ exports.create = async (req, res) => {
   const notes = (b.damage_notes || '').trim();
   const fine = toMoney(b.fine_amount);
   const value = toMoney(b.book_value);
-  const photo = req.file ? `/uploads/damages/${req.file.filename}` : null;
 
   if (!Number.isInteger(bookId)) return fail(400, 'Buku wajib dipilih');
   if (borrower.length < 2) return fail(400, 'Nama peminjam wajib diisi');
@@ -127,6 +123,8 @@ exports.create = async (req, res) => {
     return fail(400, 'Batas waktu penyelesaian tidak valid');
   }
 
+  let photo = null;
+
   try {
     const bookRes = await pool.query('SELECT id FROM books WHERE id = $1', [bookId]);
     if (!bookRes.rows.length) return fail(404, 'Buku tidak ditemukan');
@@ -139,6 +137,15 @@ exports.create = async (req, res) => {
 
       const dupRes = await pool.query('SELECT 1 FROM damage_cases WHERE transaction_id = $1', [trxId]);
       if (dupRes.rows.length) return fail(409, 'Kasus untuk peminjaman ini sudah pernah dicatat');
+    }
+
+    if (req.file) {
+      photo = await uploadBuffer(
+        'damages',
+        makeName('damage', req.file.mimetype),
+        req.file.buffer,
+        req.file.mimetype
+      );
     }
 
     const insertRes = await pool.query(
@@ -158,7 +165,7 @@ exports.create = async (req, res) => {
     res.status(201).json({ id: insertRes.rows[0].id });
   } catch (err) {
     console.error('damage create:', err.message);
-    if (req.file) fs.unlink(req.file.path, () => {});
+    await removeByUrl(photo);
     res.status(500).json({ message: 'Gagal mencatat kasus kerusakan' });
   }
 };

@@ -1,27 +1,7 @@
-
 const multer = require('multer');
-const path = require('path');
 
-// Lokasi penyimpanan gambar buku
-const storage = multer.diskStorage({
-  destination: path.join(
-    __dirname,
-    '..',
-    'uploads',
-    'covers'
-  ),
-
-  filename: (req, file, cb) => {
-    const ext = path.extname(
-      file.originalname
-    ).toLowerCase();
-
-    cb(
-      null,
-      `cover-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`
-    );
-  }
-});
+// Gambar ditahan di memori lalu diteruskan ke Supabase Storage
+const storage = multer.memoryStorage();
 
 // Memeriksa jenis file gambar
 const fileFilter = (req, file, cb) => {
@@ -38,6 +18,6 @@ module.exports = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024
+    fileSize: 4 * 1024 * 1024
   }
 });

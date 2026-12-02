@@ -1,8 +1,6 @@
-
-const path = require('path');
-const fs = require('fs');
 const QRCode = require('qrcode');
 const pool = require('../config/postgres');
+const { uploadBuffer, removeByUrl, makeName } = require('../config/storage');
 
 const CATEGORIES = [
   'Islam',
@@ -11,8 +9,6 @@ const CATEGORIES = [
   'Sains/Pendidikan',
   'Umum'
 ];
-
-const QR_DIR = path.join(__dirname, '..', 'uploads', 'qrcodes');
 
 function optInt(value, min, max) {
   if (
@@ -26,10 +22,6 @@ function optInt(value, min, max) {
   return Number.isInteger(n) && n >= min && n <= max
     ? n
     : NaN;
-}
-
-function removeUploadedFile(file) {
-  if (file) fs.unlink(file.path, () => {});
 }
 
 exports.listCategories = (req, res) => {
@@ -180,20 +172,25 @@ exports.createBook = async (req, res) => {
     Number.isNaN(pages) ||
     Number.isNaN(year)
   ) {
-    removeUploadedFile(req.file);
-
     return res.status(400).json({
       message: 'Data buku tidak valid'
     });
   }
 
-  const cover = req.file
-    ? `/uploads/covers/${req.file.filename}`
-    : null;
-
   let id;
+  let coverUrl = null;
+  let qrUrl = null;
 
   try {
+    if (req.file) {
+      coverUrl = await uploadBuffer(
+        'covers',
+        makeName('cover', req.file.mimetype),
+        req.file.buffer,
+        req.file.mimetype
+      );
+    }
+
     const result = await pool.query(
       `INSERT INTO books
        (title, author, category, cover_image,
@@ -201,26 +198,26 @@ exports.createBook = async (req, res) => {
         pages, publisher, published_year)
        VALUES ($1, $2, $3, $4, $5, $5, 0, $6, $7, $8)
        RETURNING id`,
-      [title, author, category, cover, total, pages, publisher, year]
+      [title, author, category, coverUrl, total, pages, publisher, year]
     );
 
     id = result.rows[0].id;
 
-    if (!fs.existsSync(QR_DIR)) {
-      fs.mkdirSync(QR_DIR, { recursive: true });
-    }
-
-    const fileName = `book-${id}.png`;
-
-    await QRCode.toFile(
-      path.join(QR_DIR, fileName),
+    const qrBuffer = await QRCode.toBuffer(
       `PERPUS-BOOK:${id}`,
       { width: 400, margin: 2 }
     );
 
+    qrUrl = await uploadBuffer(
+      'qrcodes',
+      `book-${id}.png`,
+      qrBuffer,
+      'image/png'
+    );
+
     await pool.query(
       'UPDATE books SET qr_code_url = $1 WHERE id = $2',
-      [`/uploads/qrcodes/${fileName}`, id]
+      [qrUrl, id]
     );
 
     const book = await pool.query(
@@ -237,7 +234,8 @@ exports.createBook = async (req, res) => {
         .catch(() => {});
     }
 
-    removeUploadedFile(req.file);
+    await removeByUrl(coverUrl);
+    await removeByUrl(qrUrl);
 
     res.status(500).json({
       message: 'Gagal menyimpan buku atau membuat QR code'
@@ -246,6 +244,8 @@ exports.createBook = async (req, res) => {
 };
 
 exports.updateBook = async (req, res) => {
+  let newCoverUrl = null;
+
   try {
     const result = await pool.query(
       'SELECT * FROM books WHERE id = $1',
@@ -253,8 +253,6 @@ exports.updateBook = async (req, res) => {
     );
 
     if (!result.rows.length) {
-      removeUploadedFile(req.file);
-
       return res.status(404).json({
         message: 'Buku tidak ditemukan'
       });
@@ -275,8 +273,6 @@ exports.updateBook = async (req, res) => {
       !Number.isInteger(total) ||
       total < 0
     ) {
-      removeUploadedFile(req.file);
-
       return res.status(400).json({
         message: 'Data buku tidak valid'
       });
@@ -291,16 +287,21 @@ exports.updateBook = async (req, res) => {
       total - borrowed - Number(book.damaged_stock);
 
     if (newAvailable < 0) {
-      removeUploadedFile(req.file);
-
       return res.status(400).json({
         message: 'Total stok terlalu kecil'
       });
     }
 
-    const cover = req.file
-      ? `/uploads/covers/${req.file.filename}`
-      : book.cover_image;
+    if (req.file) {
+      newCoverUrl = await uploadBuffer(
+        'covers',
+        makeName('cover', req.file.mimetype),
+        req.file.buffer,
+        req.file.mimetype
+      );
+    }
+
+    const cover = newCoverUrl || book.cover_image;
 
     await pool.query(
       `UPDATE books SET
@@ -314,9 +315,8 @@ exports.updateBook = async (req, res) => {
       [title, author, category, cover, total, newAvailable, book.id]
     );
 
-    if (req.file && book.cover_image) {
-      const oldPath = path.join(__dirname, '..', book.cover_image);
-      fs.unlink(oldPath, () => {});
+    if (newCoverUrl && book.cover_image) {
+      await removeByUrl(book.cover_image);
     }
 
     const updated = await pool.query(
@@ -327,7 +327,8 @@ exports.updateBook = async (req, res) => {
     res.json(updated.rows[0]);
   } catch (err) {
     console.error('updateBook:', err.message);
-    removeUploadedFile(req.file);
+
+    await removeByUrl(newCoverUrl);
 
     res.status(500).json({ message: 'Gagal memperbarui buku' });
   }
@@ -364,12 +365,8 @@ exports.deleteBook = async (req, res) => {
       [book.id]
     );
 
-    for (const url of [book.cover_image, book.qr_code_url]) {
-      if (url) {
-        const filePath = path.join(__dirname, '..', url);
-        fs.unlink(filePath, () => {});
-      }
-    }
+    await removeByUrl(book.cover_image);
+    await removeByUrl(book.qr_code_url);
 
     res.json({ message: 'Buku dihapus' });
   } catch (err) {
