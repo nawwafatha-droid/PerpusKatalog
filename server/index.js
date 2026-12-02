@@ -14,13 +14,8 @@ if (!process.env.VERCEL) {
 
 require('./config/db');
 
+
 const app = express();
-
-app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173'
-}));
-
-app.use(express.json());
 
 // CLIENT_URL boleh berisi beberapa alamat, dipisah koma
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
@@ -30,10 +25,15 @@ const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
 
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
-    cb(null, false);
+    if (!origin || allowedOrigins.includes(origin)) {
+      return cb(null, true);
+    }
+
+    cb(new Error('Origin tidak diizinkan oleh CORS'));
   }
 }));
+
+app.use(express.json());
 
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/books', require('./routes/bookRoutes'));
